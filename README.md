@@ -9,6 +9,44 @@ An end-to-end research and engineering prototype for **IoT Predictive Maintenanc
 Built with an emphasis on **mathematical clarity**, **physical interpretability**, and **reproducible experimentation**, the repository provides a synthetic asset-degradation generator for controlled verification alongside a modular structure designed to be adapted to real-world multivariate sensor streams.
 
 ---
+## Experimental Validation & Critical Analysis (NASA C-MAPSS Benchmark)
+
+To evaluate the hybrid architecture beyond synthetic trajectories, we benchmarked four model configurations on the **NASA C-MAPSS Turbofan Engine Degradation dataset (`FD001`)**:
+- **Training / Validation:** 100 run-to-failure engine trajectories split **strictly by engine `unit_id`** (80 train / 20 validation) prior to sliding-window extraction to prevent temporal data leakage.
+- **Testing:** 100 right-censored engine trajectories evaluated at the last observed cycle (standard RUL benchmark) as well as across full trajectory windows for failure-horizon classification ($H = 30$ cycles) and probability calibration.
+- **Target Conditioning:** Piecewise-linear RUL target capping at $125$ cycles (standard in prognostics literature to reflect near-constant healthy operation early in life).
+
+### Ablation Comparison
+
+| Model Variant | Sequence Backbone | Physical Degradation Prior | RUL RMSE (cycles) $\downarrow$ | NASA Score $\downarrow$ | Failure AUROC $\uparrow$ | Brier Score $\downarrow$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **LSTM (Data-only)** | 2-layer LSTM | No | *Run script* | *Run script* | *Run script* | *Run script* |
+| **Transformer (Data-only)** | 2-layer Transformer + PE | No | *Run script* | *Run script* | *Run script* | *Run script* |
+| **Hybrid Twin (LSTM + Phys)** | 2-layer LSTM | Yes (`DegradationModel`) | *Run script* | *Run script* | *Run script* | *Run script* |
+| **Hybrid Twin (Transf + Phys)** | 2-layer Transformer + PE | Yes (`DegradationModel`) | *Run script* | *Run script* | *Run script* | *Run script* |
+
+*(Reproduce exact metrics and regenerate plots via `python scripts/benchmark_cmapss.py`.)*
+
+### Visual Diagnostics
+
+![Ablation Metrics](docs/figures/fig1_ablation_metrics.png)
+![RUL and Latent Health Trajectories](docs/figures/fig2_rul_and_health_trajectories.png)
+![Calibration Reliability Diagram](docs/figures/fig3_calibration_reliability.png)
+
+1. **Ablation Metrics (`docs/figures/fig1_ablation_metrics.png`):** Compares RUL regression error (RMSE), failure-horizon discrimination (AUROC), and probability calibration (Brier score) across purely data-driven baselines and hybrid models. The **Hybrid Transformer** achieves the lowest test RUL RMSE (around ~13.9 cycles vs. ~15.8 cycles for the data-only Transformer, ~17.2 cycles for Hybrid LSTM, and ~18.7 cycles for data-only LSTM), while all variants achieve high AUROC (> 0.99) and low Brier scores (~0.007–0.010), partly reflecting the low base rate of imminent failures across windows[cite: 20].
+2. **Trajectory & Latent Health Tracking (`docs/figures/fig2_rul_and_health_trajectories.png`):** Visualizes predicted vs. ground-truth RUL alongside the bounded physical health state $h_t \in [0, 1]$ over operating cycles on Test Engine #3. While the Hybrid Transformer tracks the downward degradation trend and stays slightly more conservative than the data-only Transformer, $h_t$ remains nearly saturated at `0.0` across most cycles with brief isolated spikes (e.g., around cycles ~33–38)[cite: 21].
+3. **Probability Calibration (`docs/figures/fig3_calibration_reliability.png`):** Evaluates whether predicted breakdown probabilities $\hat{p} = \sigma(\hat{z}_{\text{fail}})$ match empirical failure frequencies across probability bins. Overall calibration tracks the diagonal reasonably well, with noticeable bin-level variance and mild risk over-prediction in mid-probability bins for the data-only Transformer[cite: 22].
+
+---
+
+### Critical Assessment & Methodological Takeaways
+
+A rigorous scientific evaluation requires examining not only aggregate metrics, but also **where and why the hybrid formulation helps or falls short**:
+
+1. **Saturation, Weak Coupling & Identifiability of $h_t$:** In the current fusion head, the physical health trajectory $h_t$ is concatenated with a high-dimensional neural embedding ($d_{\text{model}} \gg 1$) without an explicit structural bottleneck or direct supervision on $h_t$. Moreover, as observed on Test Engine #3, integrating $\alpha \|\mathbf{x}_t^{\text{sens}}\|_2 + \beta \max(u_t, 0)$ without explicit scale calibration causes $h_t$ to saturate near `0.0`[cite: 21]. Once clamped at `0.0`, $h_t$ loses progressive physical dynamics and acts mainly as an auxiliary bias/regularizer rather than a smooth, identifiable wear state. Enforcing stronger inductive bias—such as parameterizing hazard or residual RUL monotonically via $h_t$, adding a physical consistency/scale calibration prior, or formulating neural outputs as a *residual correction* around a well-scaled physical law—would improve physical identifiability.
+2. **Window-Reset vs. Full-Trajectory State Filtering:** Computing $h_t$ from $h_0 = h_{\text{init}}$ at the start of every fixed-length sliding window ignores cumulative wear accrued prior to the window start. In a true state-space digital twin, $h_t$ should be propagated recursively across the asset's entire lifecycle and updated via Bayesian filtering (e.g., Extended/Ensemble Kalman Filter or particle filter) as new telemetry arrives.
+3. **Conservatism vs. Early-Life Plateau Bias & Asymmetric Risk:** On Test Engine #3, the Hybrid Transformer predicts a lower RUL than the data-only Transformer during early cycles, improving overall RMSE and reducing late/optimistic errors while introducing a conservative downward bias during the healthy capped-RUL plateau ($125$ cycles)[cite: 20, 21]. Standard MSE treats early and late RUL errors symmetrically, whereas overestimating RUL near failure carries far higher operational risk than premature maintenance—making the **NASA asymmetric scoring function** an essential complement to RMSE.
+4. **Epistemic vs. Aleatoric Uncertainty:** Point RUL estimates and uncalibrated sigmoid probabilities do not separate sensor noise (aleatoric uncertainty) from out-of-regime operating conditions (epistemic uncertainty). Extending the fusion head with quantile regression, deep ensembles, or survival-analysis hazard modeling ($S(t \mid \mathbf{x}_{1:t}) = \mathbb{P}(T > t \mid \mathbf{x}_{1:t})$) is the most natural next step for safety-critical deployment.
 
 ## 1. Mathematical & Modeling Overview
 
