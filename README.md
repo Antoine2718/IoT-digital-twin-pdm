@@ -6,7 +6,7 @@
 
 A research prototype for **Remaining Useful Life (RUL)** regression and **failure-probability** prediction, combining a sequence encoder (**LSTM** or **Transformer**), a **parametric degradation module** and **multitask learning**. It is benchmarked on NASA C-MAPSS `FD001`, with a synthetic generator for controlled experiments.
 
-**Contents:** [Results](#results-at-a-glance) · [Analysis](#critical-analysis) · [Model](#model) · [Structure](#repository-structure) · [Usage](#installation-and-usage) · [Limitations and roadmap](#limitations-and-roadmap)
+**Contents:** [Results](#Results-on-real-physical-data-and-relevance-of-modeling) · [Analysis](#critical-analysis) · [Model](#model) · [Structure](#repository-structure) · [Usage](#installation-and-usage) · [Limitations and roadmap](#limitations-and-roadmap)
 
 ---
 
