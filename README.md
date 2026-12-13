@@ -29,13 +29,14 @@ To evaluate the hybrid architecture beyond synthetic trajectories, we benchmarke
 
 ### Visual Diagnostics
 
-![Ablation Metrics](docs/figures/fig1_ablation_metrics.png)
-![RUL and Latent Health Trajectories](docs/figures/fig2_rul_and_health_trajectories.png)
-![Calibration Reliability Diagram](docs/figures/fig3_calibration_reliability.png)
+![Ablation Metrics](docs/figures/fig1_ablation_metrics.png) 
+**Ablation Metrics (`docs/figures/fig1_ablation_metrics.png`):** Compares RUL regression error (RMSE), failure-horizon discrimination (AUROC), and probability calibration (Brier score) across purely data-driven baselines and hybrid models. The **Hybrid Transformer** achieves the lowest test RUL RMSE (around ~13.9 cycles vs. ~15.8 cycles for the data-only Transformer, ~17.2 cycles for Hybrid LSTM, and ~18.7 cycles for data-only LSTM), while all variants achieve high AUROC (> 0.99) and low Brier scores (~0.007–0.010), partly reflecting the low base rate of imminent failures across windows[cite: 20].
 
-1. **Ablation Metrics (`docs/figures/fig1_ablation_metrics.png`):** Compares RUL regression error (RMSE), failure-horizon discrimination (AUROC), and probability calibration (Brier score) across purely data-driven baselines and hybrid models. The **Hybrid Transformer** achieves the lowest test RUL RMSE (around ~13.9 cycles vs. ~15.8 cycles for the data-only Transformer, ~17.2 cycles for Hybrid LSTM, and ~18.7 cycles for data-only LSTM), while all variants achieve high AUROC (> 0.99) and low Brier scores (~0.007–0.010), partly reflecting the low base rate of imminent failures across windows[cite: 20].
-2. **Trajectory & Latent Health Tracking (`docs/figures/fig2_rul_and_health_trajectories.png`):** Visualizes predicted vs. ground-truth RUL alongside the bounded physical health state $h_t \in [0, 1]$ over operating cycles on Test Engine #3. While the Hybrid Transformer tracks the downward degradation trend and stays slightly more conservative than the data-only Transformer, $h_t$ remains nearly saturated at `0.0` across most cycles with brief isolated spikes (e.g., around cycles ~33–38)[cite: 21].
-3. **Probability Calibration (`docs/figures/fig3_calibration_reliability.png`):** Evaluates whether predicted breakdown probabilities $\hat{p} = \sigma(\hat{z}_{\text{fail}})$ match empirical failure frequencies across probability bins. Overall calibration tracks the diagonal reasonably well, with noticeable bin-level variance and mild risk over-prediction in mid-probability bins for the data-only Transformer[cite: 22].
+![RUL and Latent Health Trajectories](docs/figures/fig2_rul_and_health_trajectories.png)
+**Trajectory & Latent Health Tracking (`docs/figures/fig2_rul_and_health_trajectories.png`):** Visualizes predicted vs. ground-truth RUL alongside the bounded physical health state $h_t \in [0, 1]$ over operating cycles on Test Engine #3. While the Hybrid Transformer tracks the downward degradation trend and stays slightly more conservative than the data-only Transformer, $h_t$ remains nearly saturated at `0.0` across most cycles with brief isolated spikes (e.g., around cycles ~33–38)[cite: 21].
+
+![Calibration Reliability Diagram](docs/figures/fig3_calibration_reliability.png)
+**Probability Calibration (`docs/figures/fig3_calibration_reliability.png`):** Evaluates whether predicted breakdown probabilities $\hat{p} = \sigma(\hat{z}_{\text{fail}})$ match empirical failure frequencies across probability bins. Overall calibration tracks the diagonal reasonably well, with noticeable bin-level variance and mild risk over-prediction in mid-probability bins for the data-only Transformer[cite: 22].
 
 ---
 
