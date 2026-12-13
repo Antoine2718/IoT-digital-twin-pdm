@@ -77,7 +77,7 @@ Restarting at each window discards the wear accumulated before it. A state-space
 
 Overestimating RUL near failure is more dangerous than underestimating it, while MSE treats both equally. With $d_i = \widehat{\text{RUL}}_i - \text{RUL}_i$, the NASA score penalizes this asymmetry:
 
-$$S = \sum_i s_i, \qquad s_i = \begin{cases} e^{-d_i/13} - 1 & \text{if } d_i < 0 \\~~\\ e^{d_i/10} - 1 & \text{if } d_i \ge 0 \end{cases}$$
+$$S = \sum_i s_i, \qquad s_i = \begin{cases} e^{-d_i/13} - 1 & \text{if } d_i < 0 \\ ~~ \\ e^{d_i/10} - 1 & \text{if } d_i \ge 0 \end{cases}$$
 
 It should be reported alongside RMSE.
 
