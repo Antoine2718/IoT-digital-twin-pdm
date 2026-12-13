@@ -61,11 +61,11 @@ $$\tilde{\mathbf{x}}_t = \Phi_{\text{stat}}\!\left(\mathcal{N}(\mathbf{x}_{1:t})
 ### 1.2 Hybrid Architecture
 The model (`DigitalTwin` in `src/models/digital_twin.py`) couples a data-driven sequence encoder with a discrete-time physical health tracker:
 
-1. **Sequential Encoder (`LSTMEncoder` or `TransformerEncoder` in `src/models/sensors_encoder.py`):** Maps the input sequence $\tilde{\mathbf{x}}_{1:T} \in \mathbb{R}^{T \times F}$ to hidden representations $\mathbf{h}_{1:T}^{\text{enc}} \in \mathbb{R}^{T \times H}$ to capture nonlinear cross-channel and temporal dependencies.
-2. **Parametric Physical Degradation Model (`DegradationModel` in `src/physics.py`):** Tracks a bounded health state $h_t \in [0, 1]$ recursively using an effective load proxy $\ell_t = \Vert{}\mathbf{x}_t^{\text{sens}}\Vert{}_2$, environmental input $u_t$, step size $\Delta t = 1$, and learnable parameters $(\alpha, \beta)$ initialized from `config.yaml`:
+1. **Sequential Encoder (`LSTMEncoder` or `TransformerEncoder` in `src/models/sensors_encoder.py`):** Maps the input sequence $\tilde{\mathbf{x}}_{1:T}$ (of shape $T \times F$ in $\mathbb{R}$) to hidden representations $\mathbf{h}_{1:T}^{\mathrm{enc}}$ (of shape $T \times H$ in $\mathbb{R}$) to capture nonlinear cross-channel and temporal dependencies.
+2. **Parametric Physical Degradation Model (`DegradationModel` in `src/physics.py`):** Tracks a bounded health state $h_t \in [0, 1]$ recursively using an effective load proxy $\ell_t = \|\mathbf{x}_t^{\mathrm{sens}}\|_2$, environmental input $u_t$, step size $\Delta t = 1$, and learnable parameters $(\alpha, \beta)$ initialized from `config.yaml`:
 
-   $$h_{t+1} = \operatorname{clip}\!\Big(h_t - \big(\alpha\,\ell_t + \beta\,u_t\big)\,\Delta t,\; 0,\; 1\Big), \qquad h_0 = h_{\text{init}}$$
-
+   $$h_{t+1} = \mathrm{clip}\!\Big(h_t - (\alpha\,\ell_t + \beta\,u_t)\,\Delta t,\, 0,\, 1\Big), \qquad h_0 = h_{\mathrm{init}}$$
+     
 3. **Multitask Fusion Head (`FusionHead` in `src/models/twin_core.py`):** Concatenates the final-step encoder state and physical health estimate, passes the combined representation through an MLP, and predicts:
    - **RUL Regression ($\widehat{\text{RUL}}$):** Estimated remaining operational cycles/steps before reaching the failure threshold.
    - **Failure Classification ($\hat{z}_{\text{fail}}$, $\hat{p} = \sigma(\hat{z}_{\text{fail}})$):** Logit and probability of failure/breakdown.
