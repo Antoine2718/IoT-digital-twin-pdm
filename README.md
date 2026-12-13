@@ -56,7 +56,7 @@ Consider multivariate sensor telemetry $\mathbf{x}_t^{\text{sens}} \in \mathbb{R
 ### 1.1 Feature Engineering & Statistical Channels
 Before feeding windows into the model, input batches pass through normalization and statistical feature augmentation (`normalize_batch` and `add_statistical_channels` in `src/feature_engineering.py`) to improve numerical conditioning and capture local distributional/temporal structure:
 
-$$\tilde{\mathbf{x}}_t = \Phi_{\text{stat}}\!\left(\mathcal{N}(\mathbf{x}_{1:t})\right)$$
+$$\tilde{\mathbf{x}}_t = \Phi_{\text{stat}} \left(\mathcal{N}(\mathbf{x}_{1:t})\right)$$
 
 ### 1.2 Hybrid Architecture
 The model (`DigitalTwin` in `src/models/digital_twin.py`) couples a data-driven sequence encoder with a discrete-time physical health tracker:
@@ -64,7 +64,7 @@ The model (`DigitalTwin` in `src/models/digital_twin.py`) couples a data-driven 
 1. **Sequential Encoder (`LSTMEncoder` or `TransformerEncoder` in `src/models/sensors_encoder.py`):** Maps the input sequence $\tilde{\mathbf{x}}_{1:T}$ (of shape $T \times F$ in $\mathbb{R}$) to hidden representations $\mathbf{h}_{1:T}^{\mathrm{enc}}$ (of shape $T \times H$ in $\mathbb{R}$) to capture nonlinear cross-channel and temporal dependencies.
 2. **Parametric Physical Degradation Model (`DegradationModel` in `src/physics.py`):** Tracks a bounded health state $h_t \in [0, 1]$ recursively using an effective load proxy $\ell_t = \|\mathbf{x}_t^{\mathrm{sens}}\|_2$, environmental input $u_t$, step size $\Delta t = 1$, and learnable parameters $(\alpha, \beta)$ initialized from `config.yaml`:
 
-   $$h_{t+1} = \mathrm{clip}\!\Big(h_t - (\alpha\,\ell_t + \beta\,u_t)\,\Delta t,\, 0,\, 1\Big), \qquad h_0 = h_{\mathrm{init}}$$
+$$h_{t+1} = \mathrm{clip} \Big(h_t - (\alpha\,\ell_t + \beta\,u_t)\,\Delta t,\, 0,\, 1\Big), \qquad h_0 = h_{\mathrm{init}}$$
      
 3. **Multitask Fusion Head (`FusionHead` in `src/models/twin_core.py`):** Concatenates the final-step encoder state and physical health estimate, passes the combined representation through an MLP, and predicts:
    - **RUL Regression ($\widehat{\text{RUL}}$):** Estimated remaining operational cycles/steps before reaching the failure threshold.
