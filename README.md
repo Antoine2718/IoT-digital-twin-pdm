@@ -70,7 +70,7 @@ IoT-digital-twin-pdm/
 └── tests/
     ├── test_shapes.py           # Forward pass tensor shape verification
     └── test_training_step.py    # Single training step & loss computation check
-
+```
 ## 3. Installation
 Create a virtual environment and install the required packages:
 ```bash 
