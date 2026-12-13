@@ -10,7 +10,7 @@ A research prototype for **Remaining Useful Life (RUL)** regression and **failur
 
 ---
 
-## Results at a glance
+## Results on real physical data
 
 ### Are the failure probabilities reliable?
 
