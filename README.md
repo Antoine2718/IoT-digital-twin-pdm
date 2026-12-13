@@ -146,11 +146,7 @@ print("Predicted RUL:", result["rul"])
 print("Failure probability:", result["failure_probability"])
 print("Health sequence shape:", result["health_sequence"].shape)
 ```
-### 4.4 Running Tests
-Run the verification tests with pytest:
-```bash
-pytest
-```
+
 ## 5. Modeling Notes & Known Limitations
 When using this codebase for experiments or extending it for research/consulting work, keep the following points in mind:
 - Asset-Level Splitting vs. Window Splitting: Splitting overlapping sliding windows randomly across train/validation/test sets can leak temporal context across adjacent windows of the same simulated asset. For strict generalization testing, split by asset/trajectory ID prior to windowing.
