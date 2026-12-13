@@ -114,14 +114,14 @@ pytest
 ```
 ## 5. Modeling Notes & Known Limitations
 When using this codebase for experiments or extending it for research/consulting work, keep the following points in mind:
-• Asset-Level Splitting vs. Window Splitting: Splitting overlapping sliding windows randomly across train/validation/test sets can leak temporal context across adjacent windows of the same simulated asset. For strict generalization testing, split by asset/trajectory ID prior to windowing.
-• Right-Censoring in Synthetic RUL Targets: In _compute_rul_and_failure, trajectories that do not cross the failure threshold within max_cycles are assigned a fallback horizon rather than modeled explicitly as right-censored survival times.
-• Parameter Constraints & Identifiability: In DegradationModel, \alpha and \beta are unconstrained nn.Parameter tensors; enforcing positivity (e.g., via softplus/exponential parameterization) and checking parameter identifiability helps preserve physical meaning.
-• Loss Scaling & Calibration: Because RUL MSE and failure BCE operate on different numerical scales, tuning loss weights or normalizing targets is helpful, alongside evaluating probability calibration (e.g., reliability diagrams / Brier score / ECE) on imbalanced failure events.
+- Asset-Level Splitting vs. Window Splitting: Splitting overlapping sliding windows randomly across train/validation/test sets can leak temporal context across adjacent windows of the same simulated asset. For strict generalization testing, split by asset/trajectory ID prior to windowing.
+- Right-Censoring in Synthetic RUL Targets: In _compute_rul_and_failure, trajectories that do not cross the failure threshold within max_cycles are assigned a fallback horizon rather than modeled explicitly as right-censored survival times.
+- Parameter Constraints & Identifiability: In DegradationModel, \alpha and \beta are unconstrained nn.Parameter tensors; enforcing positivity (e.g., via softplus/exponential parameterization) and checking parameter identifiability helps preserve physical meaning.
+- Loss Scaling & Calibration: Because RUL MSE and failure BCE operate on different numerical scales, tuning loss weights or normalizing targets is helpful, alongside evaluating probability calibration (e.g., reliability diagrams / Brier score / ECE) on imbalanced failure events.
 ## 6. Potential Extensions (Scientific Computing & Applied Probability)
-• Stochastic Degradation & State Space / Filtering: Reformulate health progression as a stochastic process (e.g., Wiener process with drift, Gamma degradation, or discretized SDE) and apply Kalman/particle filtering for principled state estimation and uncertainty propagation.
-• Survival Analysis & Calibrated Risk: Connect RUL and failure probability through a hazard/survival formulation so time-to-failure and horizon breakdown probabilities remain mathematically consistent.
-• Benchmarking on Public PdM Datasets: Validate beyond synthetic data on established benchmarks (such as NASA C-MAPSS or bearing degradation datasets) with asset-grouped cross-validation and out-of-distribution regime tests.
+- Stochastic Degradation & State Space / Filtering: Reformulate health progression as a stochastic process (e.g., Wiener process with drift, Gamma degradation, or discretized SDE) and apply Kalman/particle filtering for principled state estimation and uncertainty propagation.
+- Survival Analysis & Calibrated Risk: Connect RUL and failure probability through a hazard/survival formulation so time-to-failure and horizon breakdown probabilities remain mathematically consistent.
+- Benchmarking on Public PdM Datasets: Validate beyond synthetic data on established benchmarks (such as NASA C-MAPSS or bearing degradation datasets) with asset-grouped cross-validation and out-of-distribution regime tests.
 
 
 
