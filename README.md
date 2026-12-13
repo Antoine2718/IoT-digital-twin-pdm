@@ -4,161 +4,179 @@
 [![PyTorch](https://img.shields.io/badge/pytorch-2.2%2B-ee4c2c.svg)](https://pytorch.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-An end-to-end research and engineering prototype for **IoT Predictive Maintenance (PdM)** combining sequential deep learning (**Transformer** or **LSTM**), a **parametric physical degradation model**, engineered statistical channels, and **multitask learning** for **Remaining Useful Life (RUL)** estimation and **failure probability** prediction.
+A research prototype for **Remaining Useful Life (RUL)** regression and **failure-probability** prediction, combining a sequence encoder (**LSTM** or **Transformer**), a **parametric degradation module** and **multitask learning**. It is benchmarked on NASA C-MAPSS `FD001`, with a synthetic generator for controlled experiments.
 
-Built with an emphasis on **mathematical clarity**, **physical interpretability**, and **reproducible experimentation**, the repository provides a synthetic asset-degradation generator for controlled verification alongside a modular structure designed to be adapted to real-world multivariate sensor streams.
-
----
-## Experimental Validation & Critical Analysis (NASA C-MAPSS Benchmark)
-
-To evaluate the hybrid architecture beyond synthetic trajectories, we benchmarked four model configurations on the **NASA C-MAPSS Turbofan Engine Degradation dataset (`FD001`)**:
-- **Training / Validation:** 100 run-to-failure engine trajectories split **strictly by engine `unit_id`** (80 train / 20 validation) prior to sliding-window extraction to prevent temporal data leakage.
-- **Testing:** 100 right-censored engine trajectories evaluated at the last observed cycle (standard RUL benchmark) as well as across full trajectory windows for failure-horizon classification ($H = 30$ cycles) and probability calibration.
-- **Target Conditioning:** Piecewise-linear RUL target capping at $125$ cycles (standard in prognostics literature to reflect near-constant healthy operation early in life).
-
-### Ablation Comparison
-
-| Model Variant | Sequence Backbone | Physical Degradation Prior | RUL RMSE (cycles) $\downarrow$ | NASA Score $\downarrow$ | Failure AUROC $\uparrow$ | Brier Score $\downarrow$ |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **LSTM (Data-only)** | 2-layer LSTM | No | *Run script* | *Run script* | *Run script* | *Run script* |
-| **Transformer (Data-only)** | 2-layer Transformer + PE | No | *Run script* | *Run script* | *Run script* | *Run script* |
-| **Hybrid Twin (LSTM + Phys)** | 2-layer LSTM | Yes (`DegradationModel`) | *Run script* | *Run script* | *Run script* | *Run script* |
-| **Hybrid Twin (Transf + Phys)** | 2-layer Transformer + PE | Yes (`DegradationModel`) | *Run script* | *Run script* | *Run script* | *Run script* |
-
-*(Reproduce exact metrics and regenerate plots via `python scripts/benchmark_cmapss.py`.)*
-
-### Visual Diagnostics
-
-![Ablation Metrics](docs/figures/fig1_ablation_metrics.png) 
-**Ablation Metrics (`docs/figures/fig1_ablation_metrics.png`):** Compares RUL regression error (RMSE), failure-horizon discrimination (AUROC), and probability calibration (Brier score) across purely data-driven baselines and hybrid models. The **Hybrid Transformer** achieves the lowest test RUL RMSE (around ~13.9 cycles vs. ~15.8 cycles for the data-only Transformer, ~17.2 cycles for Hybrid LSTM, and ~18.7 cycles for data-only LSTM), while all variants achieve high AUROC (> 0.99) and low Brier scores (~0.007–0.010), partly reflecting the low base rate of imminent failures across windows.
-
-![RUL and Latent Health Trajectories](docs/figures/fig2_rul_and_health_trajectories.png)
-**Trajectory & Latent Health Tracking (`docs/figures/fig2_rul_and_health_trajectories.png`):** Visualizes predicted vs. ground-truth RUL alongside the bounded physical health state $h_t \in [0, 1]$ over operating cycles on Test Engine #3. While the Hybrid Transformer tracks the downward degradation trend and stays slightly more conservative than the data-only Transformer, $h_t$ remains nearly saturated at `0.0` across most cycles with brief isolated spikes (e.g., around cycles ~33–38).
-
-![Calibration Reliability Diagram](docs/figures/fig3_calibration_reliability.png)
-**Probability Calibration (`docs/figures/fig3_calibration_reliability.png`):** Evaluates whether predicted breakdown probabilities $\hat{p} = \sigma(\hat{z}_{\text{fail}})$ match empirical failure frequencies across probability bins. Overall calibration tracks the diagonal reasonably well, with noticeable bin-level variance and mild risk over-prediction in mid-probability bins for the data-only Transformer.
+**Contents:** [Results](#results-at-a-glance) · [Analysis](#critical-analysis) · [Model](#model) · [Structure](#repository-structure) · [Usage](#installation-and-usage) · [Limitations and roadmap](#limitations-and-roadmap)
 
 ---
 
-### Critical Assessment & Methodological Takeaways
+## Results at a glance
 
-A rigorous scientific evaluation requires examining not only aggregate metrics, but also **where and why the hybrid formulation helps or falls short**:
+### Are the failure probabilities reliable?
 
-1. **Saturation, Weak Coupling & Identifiability of $h_t$:** In the current fusion head, the physical health trajectory $h_t$ is concatenated with a high-dimensional neural embedding ($d_{\text{model}} \gg 1$) without an explicit structural bottleneck or direct supervision on $h_t$. Moreover, as observed on Test Engine #3, integrating $\alpha \|\mathbf{x}_t^{\text{sens}}\|_2 + \beta \max(u_t, 0)$ without explicit scale calibration causes $h_t$ to saturate near `0.0`[cite: 21]. Once clamped at `0.0`, $h_t$ loses progressive physical dynamics and acts mainly as an auxiliary bias/regularizer rather than a smooth, identifiable wear state. Enforcing stronger inductive bias—such as parameterizing hazard or residual RUL monotonically via $h_t$, adding a physical consistency/scale calibration prior, or formulating neural outputs as a *residual correction* around a well-scaled physical law—would improve physical identifiability.
-2. **Window-Reset vs. Full-Trajectory State Filtering:** Computing $h_t$ from $h_0 = h_{\text{init}}$ at the start of every fixed-length sliding window ignores cumulative wear accrued prior to the window start. In a true state-space digital twin, $h_t$ should be propagated recursively across the asset's entire lifecycle and updated via Bayesian filtering (e.g., Extended/Ensemble Kalman Filter or particle filter) as new telemetry arrives.
-3. **Conservatism vs. Early-Life Plateau Bias & Asymmetric Risk:** On Test Engine #3, the Hybrid Transformer predicts a lower RUL than the data-only Transformer during early cycles, improving overall RMSE and reducing late/optimistic errors while introducing a conservative downward bias during the healthy capped-RUL plateau ($125$ cycles)[cite: 20, 21]. Standard MSE treats early and late RUL errors symmetrically, whereas overestimating RUL near failure carries far higher operational risk than premature maintenance—making the **NASA asymmetric scoring function** an essential complement to RMSE.
-4. **Epistemic vs. Aleatoric Uncertainty:** Point RUL estimates and uncalibrated sigmoid probabilities do not separate sensor noise (aleatoric uncertainty) from out-of-regime operating conditions (epistemic uncertainty). Extending the fusion head with quantile regression, deep ensembles, or survival-analysis hazard modeling ($S(t \mid \mathbf{x}_{1:t}) = \mathbb{P}(T > t \mid \mathbf{x}_{1:t})$) is the most natural next step for safety-critical deployment.
+<p align="center">
+  <img src="docs/figures/fig3_calibration_reliability.png" alt="Reliability diagram, 30-cycle failure horizon" width="650">
+</p>
 
-## 1. Mathematical & Modeling Overview
+**How to read it:** among windows assigned a probability close to $p$, a calibrated model observes a failure within 30 cycles with frequency close to $p$ (dashed diagonal).
 
-Consider multivariate sensor telemetry $\mathbf{x}_t^{\text{sens}} \in \mathbb{R}^{d_s}$ and an exogenous environmental/operating signal $u_t \in \mathbb{R}$ observed over discrete time steps $t \in \{1, \dots, T\}$.
+- **Above the diagonal, risk is underestimated.** This is mostly the case for both LSTM variants and the Hybrid Transformer (e.g. about 0.44 observed for 0.25 predicted). For maintenance, this is the costly direction.
+- **Below the diagonal, risk is overestimated.** The data-only Transformer does this between roughly 0.2 and 0.8.
+- **A low Brier score does not settle this.** Both Transformers score about 0.007 while erring in opposite directions. The score is likely dominated by the many easy windows with $\hat{p} \approx 0$.
 
-### 1.1 Feature Engineering & Statistical Channels
-Before feeding windows into the model, input batches pass through normalization and statistical feature augmentation (`normalize_batch` and `add_statistical_channels` in `src/feature_engineering.py`) to improve numerical conditioning and capture local distributional/temporal structure:
+### Ablation study
 
-$$\tilde{\mathbf{x}}_t = \Phi_{\text{stat}} \left(\mathcal{N}(\mathbf{x}_{1:t})\right)$$
+![Ablation metrics: RMSE, AUROC and Brier score](docs/figures/fig1_ablation_metrics.png)
 
-### 1.2 Hybrid Architecture
-The model (`DigitalTwin` in `src/models/digital_twin.py`) couples a data-driven sequence encoder with a discrete-time physical health tracker:
+| Model | Physics module | RUL RMSE ↓ | Failure AUROC ↑ | Brier ↓ |
+| :--- | :---: | :---: | :---: | :---: |
+| LSTM | No | ≈ 18.7 | ≈ 0.996 | ≈ 0.010 |
+| Transformer | No | ≈ 15.8 | ≈ 0.997 | ≈ 0.007 |
+| Hybrid LSTM | Yes | ≈ 17.2 | ≈ 0.995 | ≈ 0.010 |
+| Hybrid Transformer | Yes | **≈ 13.9** | ≈ 0.998 | ≈ 0.007 |
 
-1. **Sequential Encoder (`LSTMEncoder` or `TransformerEncoder` in `src/models/sensors_encoder.py`):** Maps the input sequence $\tilde{\mathbf{x}}_{1:T}$ (of shape $T \times F$ in $\mathbb{R}$) to hidden representations $\mathbf{h}_{1:T}^{\mathrm{enc}}$ (of shape $T \times H$ in $\mathbb{R}$) to capture nonlinear cross-channel and temporal dependencies.
-2. **Parametric Physical Degradation Model (`DegradationModel` in `src/physics.py`):** Tracks a bounded health state $h_t \in [0, 1]$ recursively using an effective load proxy $\ell_t = \|\mathbf{x}_t^{\mathrm{sens}}\|_2$, environmental input $u_t$, step size $\Delta t = 1$, and learnable parameters $(\alpha, \beta)$ initialized from `config.yaml`:
+The hybrid variants have a lower RMSE (about 8% for LSTM, 12% for Transformer). **This gain cannot yet be attributed to the physics module** (see below). AUROC and Brier differences are too small to rank the models without repeated runs.
 
-$$h_{t+1} = \mathrm{clip} \Big(h_t - (\alpha\,\ell_t + \beta\,u_t)\,\Delta t,\, 0,\, 1\Big), \qquad h_0 = h_{\mathrm{init}}$$
-     
-3. **Multitask Fusion Head (`FusionHead` in `src/models/twin_core.py`):** Concatenates the final-step encoder state and physical health estimate, passes the combined representation through an MLP, and predicts:
-   - **RUL Regression ($\widehat{\text{RUL}}$):** Estimated remaining operational cycles/steps before reaching the failure threshold.
-   - **Failure Classification ($\hat{z}_{\text{fail}}$, $\hat{p} = \sigma(\hat{z}_{\text{fail}})$):** Logit and probability of failure/breakdown.
+### Trajectory tracking (Test Engine #3)
 
-### 1.3 Multitask Objective & Evaluation Metrics
-Training optimizes a weighted sum of Mean Squared Error (for RUL) and Binary Cross-Entropy with logits (for failure classification) via `MultiTaskLoss` in `src/losses.py`:
+![Predicted RUL and health state on test engine 3](docs/figures/fig2_rul_and_health_trajectories.png)
 
-$$\mathcal{L} = w_{\text{rul}}\,\mathcal{L}_{\text{MSE}}(\widehat{\text{RUL}}, y_{\text{RUL}}) + w_{\text{fail}}\,\mathcal{L}_{\text{BCE}}(\hat{z}_{\text{fail}}, y_{\text{fail}})$$
+The health proxy $h_t$ is **saturated at 0** on almost every window. On this engine, the Hybrid Transformer is closer to the target over part of the degradation phase, but worse on the early plateau and at the last observed cycle (about 50 predicted for 69 true).
 
-Evaluation tracks RUL **MSE**, failure **Accuracy**, and failure **AUROC** (`Metrics` in `src/losses.py`).
+### Protocol
 
-> **Scope & Modeling Caveat:** In industrial R&D, a full *digital twin* typically involves continuous state estimation/data assimilation (e.g., Kalman or particle filtering) and rigorous validation against physical ground truth. Here, `DegradationModel` serves as a **reduced-order physical degradation prior** coupled with a neural sequence model and a synthetic generator—ideal for prototyping, ablation studies, and mathematical/numerical experimentation.
+- **Split by engine:** 80 training / 20 validation engines, separated *before* sliding-window extraction to prevent leakage.
+- **Test:** 100 right-censored engines. RUL is evaluated at the last observed cycle and on full trajectory windows; failure classification and calibration use a horizon $H = 30$.
+- **Target:** piecewise-linear RUL, capped at 125 cycles.
+
+Reproduce metrics and figures with:
+
+```bash
+python scripts/benchmark_cmapss.py
+```
 
 ---
 
-## 2. Repository Structure
+## Critical analysis
+
+### 1. The degradation module is saturated
+
+Each window restarts from $h_{\text{init}}$, and the cumulated decrements almost always exceed it, so $h_t$ is clipped to 0. Consequences:
+
+- the fusion head receives a nearly constant input, carrying almost no information;
+- the derivative of `clip` vanishes in the saturated region, so $\alpha$ and $\beta$ receive little or no gradient;
+- the RMSE gap may come from initialization or training variance.
+
+**Tests needed:** (i) several seeds, reporting mean ± standard deviation; (ii) a control model where $h_t$ is replaced by 0; (iii) rescaling the load $\ell_t$ and constraining $\alpha, \beta > 0$.
+
+### 2. Window reset versus lifecycle state
+
+Restarting at each window discards the wear accumulated before it. A state-space twin would propagate $h_t$ over the whole asset life and update it with new measurements (Kalman or particle filtering).
+
+### 3. Asymmetric risk
+
+Overestimating RUL near failure is more dangerous than underestimating it, while MSE treats both equally. With $d_i = \widehat{\text{RUL}}_i - \text{RUL}_i$, the NASA score penalizes this asymmetry:
+
+$$S = \sum_i s_i, \qquad s_i = \begin{cases} e^{-d_i/13} - 1 & \text{if } d_i < 0 \\ e^{d_i/10} - 1 & \text{if } d_i \ge 0 \end{cases}$$
+
+It should be reported alongside RMSE.
+
+### 4. Uncertainty
+
+Point estimates do not quantify sensor noise (aleatoric) or unfamiliar operating regimes (epistemic). Quantile regression, deep ensembles and hazard modeling are natural next steps.
+
+---
+
+## Model
+
+Inputs are sensor measurements $\mathbf{x}_t \in \mathbb{R}^{d_s}$ and an operating signal $u_t \in \mathbb{R}$.
+
+**Features** (`src/feature_engineering.py`): normalization, then statistical channel augmentation.
+
+$$\tilde{\mathbf{x}}_{1:T} = \Phi_{\text{stat}}\big(\mathcal{N}(\mathbf{x}_{1:T})\big) \in \mathbb{R}^{T \times F}$$
+
+**Encoder** (`src/models/sensors_encoder.py`): an LSTM or Transformer maps $\tilde{\mathbf{x}}_{1:T}$ to representations $\mathbf{z}_{1:T} \in \mathbb{R}^{T \times H}$.
+
+**Degradation module** (`src/physics.py`): with load $\ell_t = \lVert \mathbf{x}_t \rVert_2$, $\Delta t = 1$ and learnable $\alpha, \beta$,
+
+$$h_{t+1} = \mathrm{clip}\big(h_t - (\alpha\,\ell_t + \beta\,u_t)\,\Delta t,\; 0,\; 1\big), \qquad h_0 = h_{\text{init}}$$
+
+This is a heuristic prior, not a law derived from turbofan physics.
+
+**Fusion head** (`src/models/twin_core.py`): an MLP on the concatenation of $\mathbf{z}_T$ and the health estimate outputs $\widehat{\text{RUL}}$ and a failure logit $\hat{z}$, with $\hat{p} = \sigma(\hat{z})$.
+
+**Loss** (`src/losses.py`):
+
+$$\mathcal{L} = w_{\text{rul}}\,\mathrm{MSE}(\widehat{\text{RUL}}, y_{\text{RUL}}) + w_{\text{fail}}\,\mathrm{BCE}(\hat{z}, y_{\text{fail}})$$
+
+---
+
+## Repository structure
 
 ```text
 IoT-digital-twin-pdm/
-├── config.yaml                  # Data, architecture, physical prior, training & logging config
-├── requirements.txt             # Python dependencies
-├── LICENSE                      # MIT License
-├── README.md
-├── data/
-│   ├── raw/                     # Raw IoT datasets (when integrating real telemetry)
-│   └── processed/               # Processed/cached artifacts
+├── config.yaml              # Data, model, physics, training settings
+├── requirements.txt
+├── data/{raw,processed}/
+├── docs/figures/            # Benchmark figures
+├── scripts/
+│   └── benchmark_cmapss.py  # Ablation study on C-MAPSS
 ├── src/
-│   ├── __init__.py
-│   ├── data_loader.py           # Synthetic generator, sliding windows & PyTorch DataLoaders
-│   ├── feature_engineering.py   # Batch normalization & statistical channel augmentation
-│   ├── physics.py               # Discrete-time physical health degradation module
-│   ├── losses.py                # MultiTaskLoss (MSE + BCEWithLogitsLoss) & Metrics wrapper
-│   ├── train.py                 # Training loop, LR scheduler, early stopping & plotting
-│   ├── evaluate.py              # Checkpoint evaluation on the test split
-│   ├── inference.py             # TwinPredictor wrapper for single-window inference
-│   └── models/
-│       ├── __init__.py
-│       ├── sensors_encoder.py   # LSTM and Transformer sequence encoders
-│       ├── twin_core.py         # FusionHead for RUL regression & failure classification
-│       └── digital_twin.py      # End-to-end hybrid model integrating encoder, physics & fusion
-└── tests/
-    ├── test_shapes.py           # Forward pass tensor shape verification
-    └── test_training_step.py    # Single training step & loss computation check
+│   ├── data_loader.py       # Synthetic generator, windows, DataLoaders
+│   ├── feature_engineering.py
+│   ├── physics.py           # Degradation module
+│   ├── losses.py            # Multitask loss and metrics
+│   ├── train.py
+│   ├── evaluate.py
+│   ├── inference.py         # TwinPredictor
+│   └── models/              # Encoders, fusion head, DigitalTwin
+└── tests/                   # Shape and training-step checks
 ```
-## 3. Installation
-Create a virtual environment and install the required packages:
-```bash 
+
+## Installation and usage
+
+```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 ```
-## 4. Usage
-### 4.1 Training
-Adjust config.yaml (encoder type transformer or lstm, window/step sizes, physical prior parameters degradation_rate and env_factor_weight, optimizer/scheduler settings, and device) and run:
+
+Edit `config.yaml` (encoder type, window and step sizes, physics parameters, optimizer, device), then:
+
 ```bash
-python -m src.train
+python -m src.train      # saves runs/checkpoints/best.pt and runs/plots/health_example.png
+python -m src.evaluate   # evaluates best.pt on the test split
 ```
-This saves the best checkpoint to runs/checkpoints/best.pt (based on validation loss with early stopping) and generates a sample trajectory plot at runs/plots/health_example.png.
-### 4.2 Evaluation
-Evaluate the saved best.pt checkpoint on the test split:
-```bash
-python -m src.evaluate
-```
-### 4.3 Inference
-Use TwinPredictor to run inference on a single window of shape (T, F_total) (e.g., T = 256 time steps and F_total = 13 comprising 12 sensor channels plus 1 environmental channel prior to statistical channel expansion):
+
+Single-window inference (example with 12 sensors + 1 environmental channel, before feature expansion):
+
 ```python
 import numpy as np
 from src.inference import TwinPredictor
 
 predictor = TwinPredictor("./config.yaml")
+x = np.random.randn(256, 13).astype(np.float32)  # dummy input
 
-# Example input window: T = 256 time steps, 12 sensors + 1 environmental signal
-x_np = np.random.randn(256, 13).astype(np.float32)
-
-result = predictor.predict(x_np)
+result = predictor.predict(x)
 print("Predicted RUL:", result["rul"])
 print("Failure probability:", result["failure_probability"])
 print("Health sequence shape:", result["health_sequence"].shape)
 ```
 
-## 5. Modeling Notes & Known Limitations
-When using this codebase for experiments or extending it for research/consulting work, keep the following points in mind:
-- Asset-Level Splitting vs. Window Splitting: Splitting overlapping sliding windows randomly across train/validation/test sets can leak temporal context across adjacent windows of the same simulated asset. For strict generalization testing, split by asset/trajectory ID prior to windowing.
-- Right-Censoring in Synthetic RUL Targets: In _compute_rul_and_failure, trajectories that do not cross the failure threshold within max_cycles are assigned a fallback horizon rather than modeled explicitly as right-censored survival times.
-- Parameter Constraints & Identifiability: In DegradationModel, \alpha and \beta are unconstrained nn.Parameter tensors; enforcing positivity (e.g., via softplus/exponential parameterization) and checking parameter identifiability helps preserve physical meaning.
-- Loss Scaling & Calibration: Because RUL MSE and failure BCE operate on different numerical scales, tuning loss weights or normalizing targets is helpful, alongside evaluating probability calibration (e.g., reliability diagrams / Brier score / ECE) on imbalanced failure events.
-## 6. Potential Extensions (Scientific Computing & Applied Probability)
-- Stochastic Degradation & State Space / Filtering: Reformulate health progression as a stochastic process (e.g., Wiener process with drift, Gamma degradation, or discretized SDE) and apply Kalman/particle filtering for principled state estimation and uncertainty propagation.
-- Survival Analysis & Calibrated Risk: Connect RUL and failure probability through a hazard/survival formulation so time-to-failure and horizon breakdown probabilities remain mathematically consistent.
-- Benchmarking on Public PdM Datasets: Validate beyond synthetic data on established benchmarks (such as NASA C-MAPSS or bearing degradation datasets) with asset-grouped cross-validation and out-of-distribution regime tests.
+## Limitations and roadmap
 
+**Current limitations**
 
+- The synthetic generator assigns a fallback horizon to trajectories that never fail, instead of modeling right-censoring.
+- $\alpha$ and $\beta$ are unconstrained, so their physical meaning is not guaranteed.
+- MSE and BCE live on different scales, so loss weights need tuning.
+- Only `FD001` (single operating condition, single fault mode) is evaluated.
 
+**Next steps**
 
-
+- Multi-seed ablation with the control model, NASA score, Brier Skill Score and ECE.
+- Post-hoc recalibration (temperature or isotonic), fitted on validation engines only.
+- Stochastic degradation (Wiener or Gamma process) with Bayesian filtering.
+- Survival formulation linking RUL and failure probability consistently.
+- Evaluation on `FD002`–`FD004`.
